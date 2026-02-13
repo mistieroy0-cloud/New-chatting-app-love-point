@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Friend - Live Stream</title>
+    <script src="https://www.gstatic.com/firebasejs/9.6.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.6.1/firebase-database-compat.js"></script>
+    
+    <style>
+        :root { --primary: #075E54; --accent: #25D366; --bg: #f0f2f5; }
+        body { margin: 0; font-family: 'Segoe UI', sans-serif; background: var(--bg); color: #333; overflow-x: hidden; }
+        .hidden { display: none !important; }
+        .screen { position: fixed; inset: 0; display: flex; flex-direction: column; background: var(--bg); z-index: 100; }
+        .header { background: var(--primary); color: white; padding: 15px; display: flex; justify-content: space-between; align-items: center; font-weight: bold; box-shadow: 0 2px 8px rgba(0,0,0,0.2); }
+        
+        /* UI Elements */
+        .card { background: white; margin: 15px; padding: 20px; border-radius: 15px; box-shadow: 0 4px 15px rgba(0,0,0,0.1); }
+        .btn { border: none; padding: 14px; border-radius: 30px; cursor: pointer; font-weight: bold; width: 100%; margin-top: 10px; font-size: 16px; transition: 0.3s; }
+        .input-field { width: 100%; padding: 12px; margin-top: 10px; border-radius: 10px; border: 1px solid #ddd; box-sizing: border-box; }
+        
+        /* Users */
+        .user-box { display: flex; align-items: center; gap: 12px; padding: 15px; background: white; margin: 8px 12px; border-radius: 12px; cursor: pointer; }
+        .av-img { width: 55px; height: 55px; border-radius: 50%; border: 2px solid var(--accent); object-fit: cover; }
+        .status-on { width: 10px; height: 10px; border-radius: 50%; background: var(--accent); }
+
+        /* Calling UI */
+        #call-ui { position: fixed; inset: 0; background: #0b141a; color: white; z-index: 10000; display: none; flex-direction: column; align-items: center; justify-content: space-around; }
+        .call-av { width: 160px; height: 160px; border-radius: 50%; border: 4px solid var(--accent); }
+    </style>
+</head>
+<body>
+
+<div id="scr-auth" class="screen">
+    <div style="text-align: center; margin-top: 80px;">
+        <h1 style="color: var(--primary); font-size: 45px;">Friend</h1>
+        <div class="card">
+            <h3>লগইন / রেজিস্ট্রেশন</h3>
+            <input type="text" id="reg-name" class="input-field" placeholder="আপনার নাম">
+            <select id="reg-role" class="input-field">
+                <option value="male">আমি একজন ছেলে</option>
+                <option value="female">আমি একজন মেয়ে</option>
+            </select>
+            <button class="btn" style="background: var(--primary); color: white;" onclick="handleRegister()">প্রবেশ করুন</button>
+            <p onclick="adminGate()" style="color:#999; margin-top:25px; cursor:pointer; font-size:12px;">অ্যাডমিন প্যানেল</p>
+        </div>
+    </div>
+</div>
+
+<div id="scr-dash" class="screen hidden">
+    <div class="header">
+        <span>Friend Live</span>
+        <span id="wallet-val">₹0.00</span>
+    </div>
+    <div id="wallet-ctrl" style="padding: 10px;"></div>
+    <div id="user-display" style="flex:1; overflow-y:auto;"></div>
+</div>
+
+<div id="scr-chat" class="screen hidden">
+    <div class="header">
+        <button onclick="backToDash()" style="background:none; border:none; color:white; font-size:20px;">←</button>
+        <span id="chat-target-name">User</span>
+        <button id="call-btn" class="hidden" onclick="initiateCall()" style="background:var(--accent); border:none; color:white; padding:8px 15px; border-radius:20px;">📞 Call</button>
+    </div>
+    <div id="chat-box" style="flex:1; overflow-y:auto; padding:15px; background:#e5ddd5;"></div>
+    <div style="background:white; padding:10px; display:flex; gap:10px;">
+        <input type="text" id="msg-input" placeholder="Message..." class="input-field" style="margin:0;">
+        <button onclick="sendMsg()" style="background:var(--primary); color:white; border:none; padding:10px 15px; border-radius:50%;">➤</button>
+    </div>
+</div>
+
+<div id="call-ui">
+    <div style="text-align:center;">
+        <img id="c-img" class="call-av" src="">
+        <h2 id="c-name">Username</h2>
+        <div id="c-status" style="color:var(--accent);">Calling...</div>
+        <h1 id="c-timer" class="hidden" style="font-size:40px;">00:00</h1>
+    </div>
+    <div style="display:flex; gap:50px;">
+        <button id="btn-accept" class="btn" style="background:var(--accent); width:70px; height:70px; border-radius:50%;" onclick="answerCall()">📞</button>
+        <button class="btn" style="background:red; width:70px; height:70px; border-radius:50%;" onclick="endCall()">✖</button>
+    </div>
+    <audio id="remote-audio" autoplay></audio>
+</div>
+
+<div id="scr-admin" class="screen hidden" style="background:white; overflow-y:auto;">
+    <div class="header" style="background:#222;">
+        <span>Admin Control</span>
+        <button onclick="location.reload()" style="background:red; border:none; color:white; padding:5px 10px; border-radius:5px;">Exit</button>
+    </div>
+    <div style="padding:15px;">
+        <div class="card">
+            <h4>Update QR Image</h4>
+            <input type="file" onchange="uploadQR(this)">
+        </div>
+        <h3>Recharge Requests</h3>
+        <div id="adm-recharge"></div>
+        <hr>
+        <h3>All Users</h3>
+        <div id="adm-users"></div>
+    </div>
+</div>
+
+<script>
+    // --- ফায়ারবেস কনফিগারেশন ---
+    const firebaseConfig = {
+        apiKey: "AIzaSyATxne5IejhbvXQ4nRAI_ggfR1LzSrx1Fo",
+        databaseURL: "https://sasta-bazaar-5a1f6-default-rtdb.firebaseio.com",
+        projectId: "sasta-bazaar-5a1f6"
+    };
+    firebase.initializeApp(firebaseConfig);
+    const db = firebase.database();
+
+    let myId, myData, targetId, callInt, sec = 0;
+
+    // --- অথেনটিকেশন ও ডিভাইস লক ---
+    function handleRegister() {
+        const name = document.getElementById('reg-name').value.trim();
+        const role = document.getElementById('reg-role').value;
+        const dID = navigator.userAgent + screen.width;
+
+        if(!name) return;
+        myId = name.toLowerCase().replace(/\s+/g, '_');
+
+        db.ref('users/'+myId).once('value', s => {
+            if(s.exists() && s.val().dID !== dID) {
+                alert("ডিভাইস লক! অন্য ফোন থেকে এই আইডি খোলা যাবে না।");
+                return;
+            }
+            if(!s.exists()) {
+                const pic = `https://avatar.iran.liara.run/public/${role==='male'?'boy':'girl'}?id=${Math.floor(Math.random()*100)}`;
+                db.ref('users/'+myId).set({ name, role, wallet: (role==='male'?6:0), pic, dID, status: 'online' });
+            }
+            localStorage.setItem('f_uid', myId);
+            startApp();
+        });
+    }
+
+    function startApp() {
+        myId = localStorage.getItem('f_uid');
+        if(!myId) return;
+        document.getElementById('scr-auth').classList.add('hidden');
+        document.getElementById('scr-dash').classList.remove('hidden');
+
+        db.ref('users/'+myId).on('value', s => {
+            myData = s.val();
+            document.getElementById('wallet-val').innerText = "₹" + myData.wallet.toFixed(2);
+            renderWalletUI();
+        });
+
+        // ইনকামিং কল লিসেনার
+        db.ref('calls/'+myId).on('value', s => {
+            const c = s.val();
+            if(c && c.status === 'ringing') {
+                document.getElementById('call-ui').style.display = 'flex';
+                document.getElementById('c-name').innerText = c.fromName;
+                document.getElementById('c-img').src = c.fromPic;
+                document.getElementById('btn-accept').classList.remove('hidden');
+            } else if(!c) { document.getElementById('call-ui').style.display = 'none'; }
+        });
+
+        loadUserList();
+    }
+
+    // --- ভয়েস কল ও অটো বিলিং ---
+    async function initiateCall() {
+        if(myData.wallet < 3) return alert("ব্যালেন্স নেই! রিচার্জ করুন।");
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        db.ref('calls/'+targetId).set({ from: myId, fromName: myData.name, fromPic: myData.pic, status: 'ringing' });
+        document.getElementById('call-ui').style.display = 'flex';
+        document.getElementById('btn-accept').classList.add('hidden');
+    }
+
+    async function answerCall() {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        document.getElementById('remote-audio').srcObject = stream;
+        db.ref('calls/'+myId).update({ status: 'connected' });
+        startCallTimer();
+    }
+
+    function startCallTimer() {
+        document.getElementById('c-status').innerText = "লাইভ...";
+        document.getElementById('c-timer').classList.remove('hidden');
+        callInt = setInterval(() => {
+            sec++;
+            document.getElementById('c-timer').innerText = new Date(sec * 1000).toISOString().substr(14, 5);
+            
+            // অটোমেটিক ব্যালেন্স ট্রান্সফার (প্রতি ৬০ সেকেন্ড)
+            if(sec % 60 === 0) {
+                const boy = (myData.role==='male'?myId : targetId);
+                const girl = (myData.role==='female'?myId : targetId);
+                db.ref('users/'+boy+'/wallet').transaction(w => (w < 3 ? (endCall(), w) : w - 3));
+                db.ref('users/'+girl+'/wallet').transaction(w => (w||0) + 0.50);
+            }
+        }, 1000);
+    }
+
+    function endCall() {
+        clearInterval(callInt);
+        db.ref('calls/'+myId).remove();
+        if(targetId) db.ref('calls/'+targetId).remove();
+        location.reload();
+    }
+
+    // --- ড্যাশবোর্ড ও অ্যাডমিন ---
+    function loadUserList() {
+        db.ref('users').on('value', s => {
+            const list = document.getElementById('user-display'); list.innerHTML = "";
+            s.forEach(u => {
+                if(u.key !== myId && u.val().role !== myData.role) {
+                    list.innerHTML += `<div class="user-box" onclick="openChat('${u.key}','${u.val().name}')">
+                        <img src="${u.val().pic}" class="av-img">
+                        <div style="flex:1"><b>${u.val().name}</b><br><small>${u.val().role}</small></div>
+                        <div class="status-on"></div>
+                    </div>`;
+                }
+            });
+        });
+    }
+
+    function renderWalletUI() {
+        const area = document.getElementById('wallet-ctrl');
+        if(myData.role === 'male') {
+            area.innerHTML = `<button class="btn" style="background:var(--accent); color:white;" onclick="recharge()">RECHARGE (মিনিমাম ₹৫০)</button>`;
+        } else {
+            area.innerHTML = `<button class="btn" style="background:orange; color:white;" onclick="withdraw()">উইথড্র রিকোয়েস্ট</button>`;
+        }
+    }
+
+    function recharge() {
+        const amt = prompt("টাকার পরিমাণ (মিনিমাম ৫০):");
+        if(amt >= 50) {
+            db.ref('requests/recharge').push({ uid: myId, name: myData.name, amt });
+            alert("রিকোয়েস্ট পাঠানো হয়েছে!");
+        } else { alert("৳৫০ এর নিচে হবে না।"); }
+    }
+
+    function adminGate() {
+        if(prompt("Admin Key:") === "787648255") {
+            document.getElementById('scr-auth').classList.add('hidden');
+            document.getElementById('scr-admin').classList.remove('hidden');
+            loadAdminData();
+        }
+    }
+
+    function loadAdminData() {
+        db.ref('requests/recharge').on('value', s => {
+            const area = document.getElementById('adm-recharge'); area.innerHTML = "";
+            s.forEach(c => {
+                area.innerHTML += `<div class="card">${c.val().name} (₹${c.val().amt}) <button onclick="approve('${c.val().uid}',${c.val().amt},'${c.key}')">অ্যাপ্রুভ</button></div>`;
+            });
+        });
+        db.ref('users').on('value', s => {
+            const area = document.getElementById('adm-users'); area.innerHTML = "";
+            s.forEach(u => {
+                area.innerHTML += `<div class="card" style="display:flex; justify-content:space-between"><span>${u.val().name}</span> <button onclick="db.ref('users/${u.key}').remove()" style="color:red">Delete</button></div>`;
+            });
+        });
+    }
+
+    function approve(uid, amt, key) {
+        db.ref('users/'+uid+'/wallet').transaction(w => (w||0) + parseFloat(amt));
+        db.ref('requests/recharge/'+key).remove();
+    }
+
+    function openChat(tid, tname) {
+        targetId = tid;
+        document.getElementById('scr-dash').classList.add('hidden');
+        document.getElementById('scr-chat').classList.remove('hidden');
+        document.getElementById('chat-target-name').innerText = tname;
+        document.getElementById('call-btn').classList.toggle('hidden', myData.role === 'female');
+    }
+
+    function backToDash() { document.getElementById('scr-chat').classList.add('hidden'); document.getElementById('scr-dash').classList.remove('hidden'); }
+    if(localStorage.getItem('f_uid')) startApp();
+</script>
+</body>
+</html>
